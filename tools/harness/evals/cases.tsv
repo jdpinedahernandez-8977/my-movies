@@ -1,0 +1,32 @@
+# Corpus de evaluacion del linter de arquitectura.
+# Cada caso inyecta una mutacion conocida en una copia limpia del repo y declara
+# que regla DEBE dispararse ("-" = ninguna).
+#
+# id	expect	status	file	mode	payload
+R1-a	R1-domain-puro	expected	domain/src/main/java/com/juanpineda/domain/Movie.kt	import	import android.content.Context
+R1-b	R1-domain-puro	expected	domain/src/main/java/com/juanpineda/domain/MovieImage.kt	import	import androidx.room.Entity
+R1-c	R1-domain-puro	expected	domain/src/main/java/com/juanpineda/domain/Movie.kt	import	import com.juanpineda.data.repository.MoviesRepository
+R2-a	R2-data-sin-android	expected	data/src/main/java/com/juanpineda/data/repository/MoviesRepository.kt	import	import android.content.Context
+R2-b	R2-data-sin-android	expected	data/src/main/java/com/juanpineda/data/source/RemoteDataSource.kt	import	import retrofit2.http.GET
+R2-c	R2-data-sin-android	expected	data/src/main/java/com/juanpineda/data/repository/RegionRepository.kt	import	import com.juanpineda.usecases.SearchMovies
+R3-a	R3-usecases-puro	expected	usecases/src/main/java/com/juanpineda/usecases/SearchMovies.kt	import	import android.content.Context
+R3-b	R3-usecases-puro	expected	usecases/src/main/java/com/juanpineda/usecases/GetPopularMovies.kt	import	import androidx.lifecycle.LiveData
+R3-c	R3-usecases-puro	expected	usecases/src/main/java/com/juanpineda/usecases/RateMovie.kt	import	import com.juanpineda.mymovies.data.database.MovieDao
+R4-a	R4-vm-sin-sdk	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	body	    private val model = FirebaseAI.instance.generativeModel("gemini-2.5-flash-lite")
+R4-b	R4-vm-sin-sdk	expected	app/src/main/java/com/juanpineda/mymovies/ui/detail/DetailViewModel.kt	body	    private val http = Retrofit.Builder().build()
+R4-c	R4-vm-sin-sdk	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	body	    private val db = Room.databaseBuilder(ctx, Db::class.java, "db").build()
+R5-a	R5-vm-sin-log	expected	app/src/main/java/com/juanpineda/mymovies/ui/detail/DetailViewModel.kt	body	    fun trace() { android.util.Log.d("DetailViewModel", "hola") }
+R5-b	R5-vm-sin-log	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	body	    println("estado actual")
+R6-a	R6-vm-sin-navegacion	expected	app/src/main/java/com/juanpineda/mymovies/ui/chat/ChatViewModel.kt	import	import android.content.Intent
+R6-b	R6-vm-sin-navegacion	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	body	    fun go(c: Context) { c.startActivity(Intent()) }
+R7-a	R7-sdk-ia-aislado	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	import	import com.google.firebase.ai.FirebaseAI
+R7-b	R7-sdk-ia-aislado	expected	app/src/main/java/com/juanpineda/mymovies/data/server/TheMovieDbDataSource.kt	import	import com.google.firebase.ai.GenerativeModel
+R8-a	R8-usecase-sin-test	expected	usecases/src/main/java/com/juanpineda/usecases/GetTopRatedMovies.kt	create	package com.juanpineda.usecases\n\nclass GetTopRatedMovies
+N-01	-	expected	data/src/main/java/com/juanpineda/data/repository/MoviesRepository.kt	import	import kotlinx.coroutines.flow.StateFlow
+N-02	-	expected	usecases/src/main/java/com/juanpineda/usecases/SearchMovies.kt	import	import com.juanpineda.domain.MovieImage
+N-03	-	expected	app/src/main/java/com/juanpineda/mymovies/ui/chat/ChatAssistant.kt	import	import com.google.firebase.ai.type.Content
+N-04	-	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	import	import androidx.lifecycle.Transformations
+N-05	-	expected	app/src/main/java/com/juanpineda/mymovies/ui/main/MainActivity.kt	body	    fun open() { startActivity(Intent(this, MainActivity::class.java)) }
+N-06	-	expected	app/src/main/java/com/juanpineda/mymovies/data/database/RoomDataSource.kt	import	import android.content.Context
+N-07	-	expected	usecases/src/main/java/com/juanpineda/usecases/GetTopRatedMovies.kt	create+test	package com.juanpineda.usecases\n\nclass GetTopRatedMovies
+N-08	-	known-limitation	app/src/main/java/com/juanpineda/mymovies/ui/main/MainViewModel.kt	body	    // No usar android.util.Log aqui: lo prohibe la regla R5 del arnes.

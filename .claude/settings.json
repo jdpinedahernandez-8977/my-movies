@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(bash tools/harness/validate.sh:*)",
+      "Bash(bash tools/harness/check-architecture.sh:*)",
+      "Bash(bash tools/harness/env-check.sh:*)",
+      "Bash(bash tools/harness/new-usecase.sh:*)",
+      "Bash(./gradlew :domain:test:*)",
+      "Bash(./gradlew :data:test:*)",
+      "Bash(./gradlew :usecases:test:*)",
+      "Bash(./gradlew :app:testDebugUnitTest:*)",
+      "Bash(./gradlew :app:assembleDebug:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/arch-guard.sh\"",
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}
