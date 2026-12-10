@@ -7,6 +7,7 @@ import com.juanpineda.data.source.RemoteDataSource
 import com.juanpineda.mymovies.testshared.mockedMovie
 import com.juanpineda.mymovies.testshared.mockedMovieImage
 import com.nhaarman.mockitokotlin2.any
+import com.nhaarman.mockitokotlin2.inOrder
 import com.nhaarman.mockitokotlin2.verify
 import com.nhaarman.mockitokotlin2.whenever
 import kotlinx.coroutines.flow.collect
@@ -129,6 +130,63 @@ class MoviesRepositoryTest {
             moviesRepository.getMovieImages(5).onSuccess {
                 assertEquals(movieImages, it)
             }
+        }
+    }
+
+    @Test
+    fun `setMovieFavorite saves the movie before marking it`() {
+        runBlocking {
+
+            val movie = mockedMovie.copy(1)
+            whenever(localDataSource.findById(1)).thenReturn(movie)
+
+            moviesRepository.setMovieFavorite(movie, true)
+
+            inOrder(localDataSource) {
+                verify(localDataSource).saveMovies(listOf(movie))
+                verify(localDataSource).findById(1)
+                verify(localDataSource).update(movie.copy(favorite = true))
+            }
+        }
+    }
+
+    @Test
+    fun `setMovieFavorite returns the movie marked as favorite`() {
+        runBlocking {
+
+            val movie = mockedMovie.copy(1, favorite = false)
+            whenever(localDataSource.findById(1)).thenReturn(movie)
+
+            val result = moviesRepository.setMovieFavorite(movie, true)
+
+            assertEquals(true, result.favorite)
+        }
+    }
+
+    @Test
+    fun `setMovieFavorite is idempotent for an already favorite movie`() {
+        runBlocking {
+
+            val movie = mockedMovie.copy(1, favorite = true)
+            whenever(localDataSource.findById(1)).thenReturn(movie)
+
+            val result = moviesRepository.setMovieFavorite(movie, true)
+
+            assertEquals(true, result.favorite)
+        }
+    }
+
+    @Test
+    fun `setMovieFavorite can also unmark a movie`() {
+        runBlocking {
+
+            val movie = mockedMovie.copy(1, favorite = true)
+            whenever(localDataSource.findById(1)).thenReturn(movie)
+
+            val result = moviesRepository.setMovieFavorite(movie, false)
+
+            assertEquals(false, result.favorite)
+            verify(localDataSource).update(movie.copy(favorite = false))
         }
     }
 }

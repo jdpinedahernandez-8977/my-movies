@@ -1,5 +1,6 @@
 package com.juanpineda.mymovies.ui.chat
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -14,9 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.juanpineda.domain.Movie
+import com.juanpineda.mymovies.ui.detail.DetailActivity
 import kotlinx.coroutines.launch
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -28,7 +29,22 @@ class ChatActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
+                NavigationEffect(viewModel)
                 ChatScreen(viewModel)
+            }
+        }
+    }
+
+    @Composable
+    private fun NavigationEffect(viewModel: ChatViewModel) {
+        val movie by viewModel.navigateToMovie.collectAsState()
+        LaunchedEffect(movie) {
+            movie?.let {
+                startActivity(
+                    Intent(this@ChatActivity, DetailActivity::class.java)
+                        .putExtra(DetailActivity.MOVIE, it.id)
+                )
+                viewModel.onNavigationHandled()
             }
         }
     }
@@ -41,7 +57,6 @@ fun ChatScreen(viewModel: ChatViewModel) {
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
-    val context = LocalContext.current
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -73,9 +88,7 @@ fun ChatScreen(viewModel: ChatViewModel) {
                 items(messages) { message ->
                     MessageBubble(
                         message = message,
-                        onMovieClick = { movie ->
-                            viewModel.navigateToMovieDetail(context, movie)
-                        }
+                        onMovieClick = { movie -> viewModel.onMovieClicked(movie) }
                     )
                 }
                 if (isLoading) {

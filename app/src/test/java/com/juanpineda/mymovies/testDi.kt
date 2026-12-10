@@ -73,6 +73,9 @@ class FakeRemoteDataSource : RemoteDataSource {
     override suspend fun getPopularMovies(apiKey: String, region: String) = SuccessResponse(movies)
 
     override suspend fun getMovieImages(apiKey: String, movieId: Int) = SuccessResponse(movieImages)
+
+    override suspend fun searchMovies(apiKey: String, query: String) =
+        SuccessResponse(movies.filter { it.title.contains(query, ignoreCase = true) })
 }
 
 class FakeLocationDataSource : LocationDataSource {

@@ -1,53 +1,91 @@
-# Agents.md
+# Agents.md — punto de entrada del harness
 
-## Resumen del proyecto
-`MyMovies` es una app Android de películas basada en TMDB, con arquitectura modular y tests. Este repo se está extendiendo con capacidades de IA (chat + navegación + acciones) y RAG sobre documentos privados.
+**MyMovies**: app Android de películas sobre TMDB, arquitectura modular MVVM + Clean
+Architecture en 4 capas, extendida con un chat de IA (Gemini vía Firebase AI).
 
-## Estructura del repo (módulos)
-- **`app`**: UI/Android app (`com.juanpineda.mymovies`)
-- **`data`**: repositorios y fuentes de datos (local/remoto/ubicación)
-- **`domain`**: modelos de dominio (p. ej. `Movie`, `MovieImage`)
-- **`usecases`**: casos de uso (p. ej. `GetPopularMovies`, `GetMovieImages`, `ToggleMovieFavorite`)
-- **`testShared`**: utilidades/mocks compartidos para tests
+Este archivo es un **índice**. El contexto real vive en [`docs/harness/`](docs/harness/),
+versionado junto al código para que no se quede atrás.
 
-## Tecnologías confirmadas en el código (actual)
-- **Lenguaje/Build**: Kotlin, Gradle (Android Gradle Plugin 8.5.2), Java 17
-- **Android**: minSdk 23, target/compileSdk 34
-- **UI**: Views con **ViewBinding** + **Jetpack Compose** (compose \(1.5.4\)), Material
-- **DI**: **Koin** (`io.insert-koin:koin-android`)
-- **Red/HTTP**: **Retrofit 2.9.0**, **OkHttp logging-interceptor 4.9.0**
-- **Persistencia**: **Room 2.6.1**
-- **Imágenes**: **Glide 4.16.0** y **Coil (compose)**
-- **Asincronía**: Coroutines
-- **Testing**: JUnit4, Mockito Kotlin, Espresso, MockWebServer, Idling Resource
+---
 
-## Tecnologías objetivo (IA / Cloud) según `STACK.md`
-- **LLM**: Gemini (recomendado: **Gemini 1.5 Flash** por latencia/costo)
-- **SDK Android**: Firebase Vertex AI SDK (para invocar Gemini desde Android cuando aplique)
-- **RAG / Knowledge base**: Vertex AI Search and Conversation (Data Store con PDFs/URLs)
-- **Orquestación opcional**: Firebase Cloud Functions (Node.js/TypeScript) como puente seguro
-- **Seguridad anti-abuso**: Firebase **App Check**
-- **Datos externos**: TMDB API vía function calling / capa interna tipo `fetchTMDBData`
+## Antes de escribir código
 
-## Requisitos (resumen en Features / Scenarios)
+| Lee | Para |
+|---|---|
+| [docs/harness/30-api-catalog.md](docs/harness/30-api-catalog.md) | **qué existe ya** — casos de uso, repositorio, endpoints TMDB, Room, Koin, Firebase AI |
+| [docs/harness/10-architecture.md](docs/harness/10-architecture.md) | en qué capa va cada cosa y qué puede importar qué |
+| [docs/harness/20-conventions.md](docs/harness/20-conventions.md) | cómo se nombra y se escribe aquí |
+| [docs/harness/40-testing.md](docs/harness/40-testing.md) | patrones de test y comandos |
+| [docs/harness/50-definition-of-done.md](docs/harness/50-definition-of-done.md) | cuándo algo está terminado |
+| [docs/harness/60-ai-guidelines.md](docs/harness/60-ai-guidelines.md) | reglas para cualquier cosa que llame a un modelo |
+| [docs/harness/70-portability.md](docs/harness/70-portability.md) | cómo llevar este harness a otro proyecto |
 
-### Feature: Consultas de conocimiento experto (RAG)
-- **Objetivo**: responder preguntas **solo** con evidencia de documentos privados (PDF) cargados en Vertex AI Search.
-- **Scenario**: “¿Cuál es la política de tratamiento de datos?” → consultar Data Store → responder con **citas/referencias** al PDF.
+Arranque general: [docs/harness/00-overview.md](docs/harness/00-overview.md).
 
-### Feature: Chat inteligente con catálogo de TMDB
-- **Objetivo**: recomendaciones con datos reales (sin “hallucinations”).
-- **Scenario**: pedir “3 películas sci‑fi similares a Interstellar” → invocar `fetchTMDBData` → mostrar lista con títulos y calificaciones reales.
+## Cómo comprobar el resultado
 
-### Feature: Navegación asistida por IA
-- **Objetivo**: deep links desde el chat hacia pantallas de la app.
-- **Scenario**: recomendación incluye `mymovies://detail/27205` → tap “Ver Detalles” → abrir `MovieDetailActivity` con ese ID.
+```bash
+bash tools/harness/validate.sh          # entorno + arquitectura + tests  ← la puerta
+bash tools/harness/validate.sh --fast   # sólo reglas de arquitectura
+bash tools/harness/new-usecase.sh Nombre
+bash tools/harness/evals/run-evals.sh   # eval de las reglas del propio arnés
+```
 
-### Feature: Ejecución de acciones dentro de la app
-- **Objetivo**: comandos (voz/texto) que ejecuten acciones locales (p. ej. favoritos) con confirmación en el chat.
-- **Scenario**: “Guarda esta película…” → intención `ADD_FAVORITE` + ID → ejecutar `saveFavorite()` → confirmar éxito.
+**Nada se da por terminado sin `validate.sh` en PASS.**
 
-### Feature: Seguridad de la infraestructura de IA
-- **Objetivo**: bloquear clientes no legítimos para proteger presupuesto/credenciales.
-- **Scenario**: request sin token válido de App Check → rechazar en backend Google Cloud → no consumir tokens/costo.
+Requiere **JDK 17** (AGP 8.5.2); `validate.sh` lo localiza solo.
 
+## Flujos
+
+| Comando | Skill | Para |
+|---|---|---|
+| `/feature <desc>` | `feature-vertical` | feature nueva, de dominio a UI |
+| `/bugfix <desc>` | `bugfix` | corrección con test de regresión |
+| `/validate` | `validate` | ejecutar e interpretar la puerta de calidad |
+| `/harness-doctor` | — | diagnosticar el propio harness |
+
+Subagentes en [`.claude/agents/`](.claude/agents/): `context-scout` (qué existe ya),
+`android-implementer`, `test-author`, `arch-reviewer`.
+
+Un hook (`.claude/hooks/arch-guard.sh`) avisa al editar un `.kt` que rompa una regla
+de capa. Avisa, no bloquea.
+
+---
+
+## Mapa del repositorio
+
+```
+app/         Android: UI (Views + Compose), Room, Retrofit, Firebase AI, Koin
+usecases/    casos de uso, Kotlin puro
+data/        repositorios + interfaces de DataSource, Kotlin puro
+domain/      modelos (Movie, MovieImage), sin dependencias
+testShared/  mocks compartidos entre tests
+docs/harness/  contexto del harness
+tools/harness/ validación y scaffolding
+.claude/     skills, subagentes, comandos y hooks
+```
+
+Dirección de dependencias permitida: `app → usecases → data → domain`. Nunca al revés.
+
+## Stack
+
+Kotlin 2.0.21 · AGP 8.5.2 · JDK 17 · minSdk 23 / targetSdk 34 ·
+Koin 3.0.1 · Retrofit 2.9.0 · Room 2.6.1 · Coroutines + Flow ·
+Views/ViewBinding + Compose 1.5.4 · Glide + Coil ·
+JUnit 4 + Mockito (inline 5.2.0) + MockWebServer + Espresso ·
+Firebase BoM 34.8.0 + `firebase-ai` (Gemini `gemini-2.5-flash-lite`)
+
+Objetivo aún no implementado (`STACK.md`, `REQUIREMENTS.md`): RAG con Vertex AI Search,
+deep links `mymovies://`, Firebase App Check, function calling hacia TMDB.
+
+## Requisitos funcionales
+
+Los escenarios Gherkin están en [REQUIREMENTS.md](REQUIREMENTS.md). Estado:
+
+| # | Feature | Estado |
+|---|---|---|
+| 1 | Consultas sobre documentos privados (RAG) | pendiente |
+| 2 | Chat con catálogo real de TMDB | implementado |
+| 3 | Navegación asistida por deep link | parcial — navega con `Intent`, sin `mymovies://` |
+| 4 | Acciones dentro de la app (`ADD_FAVORITE`) | implementado |
+| 5 | Firebase App Check | pendiente |

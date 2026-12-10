@@ -18,12 +18,15 @@ import com.juanpineda.mymovies.ui.detail.DetailActivity
 import com.juanpineda.mymovies.ui.detail.DetailViewModel
 import com.juanpineda.mymovies.ui.main.MainActivity
 import com.juanpineda.mymovies.ui.main.MainViewModel
-import com.juanpineda.mymovies.ui.chat.ChatActivity
+import com.juanpineda.mymovies.ui.chat.ChatAssistant
 import com.juanpineda.mymovies.ui.chat.ChatViewModel
+import com.juanpineda.mymovies.ui.chat.FirebaseChatAssistant
+import com.juanpineda.usecases.AddMovieToFavorites
 import com.juanpineda.usecases.FindMovieById
 import com.juanpineda.usecases.GetMovieImages
 import com.juanpineda.usecases.GetPopularMovies
 import com.juanpineda.usecases.RateMovie
+import com.juanpineda.usecases.SaveAndGetMovie
 import com.juanpineda.usecases.SearchMovies
 import com.juanpineda.usecases.ToggleMovieFavorite
 import kotlinx.coroutines.CoroutineDispatcher
@@ -76,6 +79,9 @@ private val scopesModule = module {
         scoped { GetMovieImages(get()) }
     }
 
-    viewModel { ChatViewModel(get(), get()) }
+    single<ChatAssistant> { FirebaseChatAssistant() }
+    viewModel { ChatViewModel(get(), get(), get(), get()) }
     factory { SearchMovies(get()) }
+    factory { AddMovieToFavorites(get()) }
+    factory { SaveAndGetMovie(get()) }
 }

@@ -5,6 +5,15 @@
 
 ![](myMovies.gif)
 
+## Desarrollo con agentes (harness)
+
+Este repositorio incluye un harness de desarrollo aumentado: contexto, reglas y
+validación para trabajar con agentes de código de forma reproducible.
+
+- Punto de entrada: [Agents.md](Agents.md)
+- Documentación: [docs/harness/](docs/harness/)
+- Puerta de calidad: `bash tools/harness/validate.sh` (requiere JDK 17)
+
 ## Technical details
 
 ### Android Studio Artic Fox 2020.3.1 patch 3

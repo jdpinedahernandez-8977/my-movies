@@ -1,14 +1,10 @@
 package com.juanpineda.mymovies.ui.chat
 
-import android.content.Context
-import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.firebase.ai.FirebaseAI
-import com.google.firebase.ai.GenerativeModel
-import com.juanpineda.data.repository.MoviesRepository
 import com.juanpineda.domain.Movie
-import com.juanpineda.mymovies.ui.detail.DetailActivity
+import com.juanpineda.usecases.AddMovieToFavorites
+import com.juanpineda.usecases.SaveAndGetMovie
 import com.juanpineda.usecases.SearchMovies
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,165 +17,141 @@ data class ChatMessage(
 )
 
 class ChatViewModel(
+    private val assistant: ChatAssistant,
     private val searchMovies: SearchMovies,
-    private val moviesRepository: MoviesRepository
+    private val addMovieToFavorites: AddMovieToFavorites,
+    private val saveAndGetMovie: SaveAndGetMovie
 ) : ViewModel() {
+
     private val _messages = MutableStateFlow<List<ChatMessage>>(emptyList())
     val messages: StateFlow<List<ChatMessage>> = _messages
 
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
+    /** Evento de navegacion. La Activity lo consume y llama a [onNavigationHandled]. */
     private val _navigateToMovie = MutableStateFlow<Movie?>(null)
     val navigateToMovie: StateFlow<Movie?> = _navigateToMovie
 
-    private val generativeModel: GenerativeModel = FirebaseAI.instance.generativeModel(
-        modelName = "gemini-2.5-flash-lite"
-    )
-    
-    private val chat = generativeModel.startChat()
+    /** Ultima pelicula de la que se ha hablado: es a la que apunta "guardala en favoritos". */
+    private var lastRecommendedMovie: Movie? = null
 
     init {
-        viewModelScope.launch {
-            val systemPrompt = """
-                Eres un asistente experto en películas especializado en The Movie Database (TMDb).
-                
-                INSTRUCCIONES IMPORTANTES:
-                1. Siempre responde en español
-                2. Tu especialidad es información de películas de TMDb (https://www.themoviedb.org)
-                3. Cuando recibas información de películas encontradas en TMDb, SIEMPRE menciona la primera película
-                4. IMPORTANTE: Cuando menciones una película que fue encontrada en TMDb, DEBES terminar tu respuesta con [VER_DETALLES:nombre]
-                5. Si no hay películas encontradas en TMDb, responde con tu conocimiento general SIN incluir [VER_DETALLES]
-                6. Sé conversacional, amigable y útil
-                7. Puedes recomendar películas, explicar tramas, hablar sobre actores y directores
-                
-                FORMATO DE RESPUESTA OBLIGATORIO:
-                - Si recibes "Películas encontradas en TMDb: [lista]", DEBES incluir [VER_DETALLES:nombre_primera_pelicula]
-                - Ejemplo: "Inception es una película de ciencia ficción... [VER_DETALLES:Inception]"
-                - Si NO recibes películas encontradas, NO incluyas [VER_DETALLES]
-            """.trimIndent()
-            
-            try {
-                chat.sendMessage(systemPrompt)
-            } catch (e: Exception) {
-                // Ignore initialization error
-            }
-        }
+        viewModelScope.launch { assistant.primeSession() }
     }
 
     fun sendMessage(text: String) {
         viewModelScope.launch {
-            _messages.value = _messages.value + ChatMessage(text, true)
+            _messages.value = _messages.value + ChatMessage(text, isUser = true)
             _isLoading.value = true
-
             try {
-                // Extract movie name from user message using AI
-                val movieName = extractMovieName(text)
-                android.util.Log.d("ChatViewModel", "Extracted movie name: $movieName")
-                
-                // Search for movies in TMDb with extracted name
-                val movies = if (movieName.isNotEmpty()) searchMovies(movieName) else emptyList()
-                android.util.Log.d("ChatViewModel", "Search query: $movieName")
-                android.util.Log.d("ChatViewModel", "Movies found: ${movies.size}")
-                movies.forEach { movie ->
-                    android.util.Log.d("ChatViewModel", "Movie: ${movie.title} (ID: ${movie.id})")
+                when (ChatIntentParser.parse(text)) {
+                    ChatIntent.AddFavorite -> handleAddFavorite()
+                    ChatIntent.Conversation -> handleConversation(text)
                 }
-                
-                val movieContext = if (movies.isNotEmpty()) {
-                    "\n\nPelículas encontradas en TMDb: ${movies.take(5).joinToString { "${it.title} (${it.releaseDate.take(4)})" }}"
-                } else ""
-                
-                val response = chat.sendMessage(text + movieContext)
-                val aiResponse = response.text ?: "No response"
-                
-                android.util.Log.d("ChatViewModel", "AI Response: $aiResponse")
-                
-                // Check if response contains movie reference
-                val movie = extractMovieReference(aiResponse, movies)
-                
-                android.util.Log.d("ChatViewModel", "Extracted movie: ${movie?.title} (ID: ${movie?.id})")
-                
-                _messages.value = _messages.value + ChatMessage(
-                    aiResponse.replace(Regex("\\[VER_DETALLES:.*?\\]"), "").stripMarkdown().trim(),
-                    false,
-                    movie
-                )
             } catch (e: Exception) {
-                android.util.Log.e("ChatViewModel", "Error: ${e.message}", e)
-                _messages.value = _messages.value + ChatMessage("Error: ${e.message}", false)
+                reply(ERROR_MESSAGE)
             } finally {
                 _isLoading.value = false
             }
         }
     }
 
-    private suspend fun extractMovieName(text: String): String {
-        return try {
-            val extractionModel = FirebaseAI.instance.generativeModel(modelName = "gemini-2.5-flash-lite")
-            val prompt = """Analiza si el siguiente texto contiene una intención de buscar o preguntar sobre una película específica (por ejemplo: "busca esta película", "qué sabes de...", "recomiéndame...", mencionar un título concreto, etc.).
-Si SÍ hay intención de buscar una película, responde ÚNICAMENTE con el nombre de la película.
-Si NO hay intención de buscar una película (saludos, preguntas generales, conversación casual, etc.), responde ÚNICAMENTE con la palabra: NINGUNA
-Texto: "$text"
-Respuesta:"""
-            val response = extractionModel.generateContent(prompt)
-            val result = response.text?.trim() ?: "NINGUNA"
-            if (result.equals("NINGUNA", ignoreCase = true)) "" else result
+    /**
+     * Intencion ADD_FAVORITE: se resuelve en local, sin llamar al modelo.
+     * La accion se confirma siempre de forma explicita.
+     */
+    private suspend fun handleAddFavorite() {
+        val movie = lastRecommendedMovie
+        if (movie == null) {
+            reply(NO_MOVIE_IN_CONTEXT_MESSAGE)
+            return
+        }
+        try {
+            addMovieToFavorites(movie)
+            reply(favoriteConfirmation(movie.title))
         } catch (e: Exception) {
-            android.util.Log.e("ChatViewModel", "Error extracting movie name: ${e.message}")
+            reply(FAVORITE_ERROR_MESSAGE)
+        }
+    }
+
+    /** Turno normal: datos reales de TMDb primero, y el modelo solo redacta. */
+    private suspend fun handleConversation(text: String) {
+        val movieName = assistant.extractMovieName(text)
+        val movies = if (movieName.isNotEmpty()) searchMovies(movieName) else emptyList()
+
+        val context = if (movies.isNotEmpty()) {
+            ChatPrompts.tmdbContext(
+                movies.take(MAX_MOVIES_IN_CONTEXT)
+                    .joinToString { "${it.title} (${it.releaseDate.take(4)})" }
+            )
+        } else {
             ""
         }
+
+        val answer = assistant.send(text + context)
+        val movie = pickReferencedMovie(answer, movies)
+        if (movie != null) lastRecommendedMovie = movie
+
+        reply(clean(answer), movie)
     }
 
-    private fun extractMovieReference(response: String, movies: List<Movie>): Movie? {
-        // First, try to find the [VER_DETALLES:...] tag
-        val regex = Regex("\\[VER_DETALLES:(.*?)\\]")
-        val match = regex.find(response)
-        
-        if (match != null && movies.isNotEmpty()) {
-            android.util.Log.d("ChatViewModel", "Found VER_DETALLES tag")
-            return movies.first()
-        }
-        
-        // If no tag found but we have movies, check if any movie title is mentioned in the response
-        if (movies.isNotEmpty()) {
-            for (movie in movies) {
-                if (response.contains(movie.title, ignoreCase = true)) {
-                    android.util.Log.d("ChatViewModel", "Found movie title '${movie.title}' in response")
-                    return movie
-                }
-            }
-            // If we found movies but none mentioned, return the first one
-            android.util.Log.d("ChatViewModel", "No movie title found, returning first movie")
-            return movies.first()
-        }
-        
-        android.util.Log.d("ChatViewModel", "No movie reference found")
-        return null
-    }
-
-    private fun String.stripMarkdown() = this
-        .replace(Regex("#{1,6}\\s"), "")
-        .replace(Regex("\\*{1,3}(.*?)\\*{1,3}"), "$1")
-        .replace(Regex("_{1,3}(.*?)_{1,3}"), "$1")
-        .replace(Regex("^[\\-*+]\\s", RegexOption.MULTILINE), "• ")
-        .replace(Regex("`{1,3}(.*?)`{1,3}"), "$1")
-        .replace(Regex("\\[(.+?)\\]\\(.+?\\)"), "$1")
-
-    fun navigateToMovieDetail(context: Context, movie: Movie) {
+    fun onMovieClicked(movie: Movie) {
         viewModelScope.launch {
-            try {
-                // Save movie to local database first
-                moviesRepository.saveMovie(movie)
-                android.util.Log.d("ChatViewModel", "Movie saved: ${movie.title} (ID: ${movie.id})")
-                
-                // Then navigate
-                val intent = Intent(context, DetailActivity::class.java).apply {
-                    putExtra(DetailActivity.MOVIE, movie.id)
-                }
-                context.startActivity(intent)
-            } catch (e: Exception) {
-                android.util.Log.e("ChatViewModel", "Error navigating: ${e.message}", e)
-            }
+            // La pelicula viene de una busqueda remota: hay que persistirla para que
+            // DetailActivity pueda encontrarla por id.
+            runCatching { saveAndGetMovie(movie) }
+            _navigateToMovie.value = movie
         }
+    }
+
+    fun onNavigationHandled() {
+        _navigateToMovie.value = null
+    }
+
+    private fun reply(text: String, movie: Movie? = null) {
+        _messages.value = _messages.value + ChatMessage(text, isUser = false, movie = movie)
+    }
+
+    companion object {
+
+        private const val MAX_MOVIES_IN_CONTEXT = 5
+
+        const val ERROR_MESSAGE =
+            "No he podido completar la consulta. Intentalo de nuevo en unos segundos."
+        const val NO_MOVIE_IN_CONTEXT_MESSAGE =
+            "No se a que pelicula te refieres. Busca una primero y te la guardo."
+        const val FAVORITE_ERROR_MESSAGE =
+            "No he podido guardar la pelicula en favoritos. Intentalo de nuevo."
+
+        fun favoriteConfirmation(title: String) =
+            "Listo, he anadido \"$title\" a tus favoritos."
+
+        private val DETAIL_TAG = Regex("\\[${ChatPrompts.DETAIL_TAG_PREFIX}:.*?\\]")
+
+        /**
+         * Decide a que pelicula se refiere la respuesta del modelo.
+         *
+         * Hay respaldo porque el modelo no siempre respeta el formato pedido
+         * (docs/harness/60-ai-guidelines.md, regla 5): primero la etiqueta de control,
+         * luego un titulo mencionado literalmente, y nada si no hay resultados.
+         */
+        fun pickReferencedMovie(answer: String, movies: List<Movie>): Movie? {
+            if (movies.isEmpty()) return null
+            if (DETAIL_TAG.containsMatchIn(answer)) return movies.first()
+            return movies.firstOrNull { answer.contains(it.title, ignoreCase = true) }
+                ?: movies.first()
+        }
+
+        /** Quita la etiqueta de control y el Markdown que Compose no renderiza. */
+        fun clean(answer: String): String = answer
+            .replace(DETAIL_TAG, "")
+            .replace(Regex("#{1,6}\\s"), "")
+            .replace(Regex("\\*{1,3}(.*?)\\*{1,3}"), "$1")
+            .replace(Regex("_{1,3}(.*?)_{1,3}"), "$1")
+            .replace(Regex("^[\\-*+]\\s", RegexOption.MULTILINE), "• ")
+            .replace(Regex("`{1,3}(.*?)`{1,3}"), "$1")
+            .replace(Regex("\\[(.+?)\\]\\(.+?\\)"), "$1")
+            .trim()
     }
 }

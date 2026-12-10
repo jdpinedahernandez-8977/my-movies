@@ -37,6 +37,21 @@ class MoviesRepository(
             copy(favorite = !favorite).also { localDataSource.update(it) }
         }
 
+    /**
+     * Marca o desmarca una pelicula como favorita de forma idempotente.
+     *
+     * A diferencia de [toggleMovieFavorite], acepta peliculas que todavia no estan en la
+     * base de datos local (por ejemplo, las que llegan de una busqueda en el chat): las
+     * guarda primero. [LocalDataSource.saveMovies] inserta con IGNORE, asi que no pisa
+     * los datos de una pelicula ya almacenada.
+     */
+    suspend fun setMovieFavorite(movie: Movie, favorite: Boolean): Movie {
+        localDataSource.saveMovies(listOf(movie))
+        return localDataSource.findById(movie.id)
+            .copy(favorite = favorite)
+            .also { localDataSource.update(it) }
+    }
+
     suspend fun rateMovie(movieId: Int, vote: Float): Movie =
         with(localDataSource.findById(movieId)) {
             copy(myVote = vote).also { localDataSource.update(it) }
