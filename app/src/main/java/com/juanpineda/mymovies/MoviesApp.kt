@@ -6,6 +6,7 @@ class MoviesApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        initAppCheck()
         initDI()
     }
 }

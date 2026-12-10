@@ -63,4 +63,4 @@ Problemas conocidos. No los arregles "de paso": abórdalos en su propio cambio.
 | 2 | Los casos de uso alternan `operator fun invoke` y `fun invoke` | Bajo — inconsistencia de API |
 | 3 | `RoomDataSource.findById` devuelve una `Movie` vacía en lugar de `null` cuando no existe | Medio — oculta el caso "no encontrado" |
 | 4 | `MoviesRepository.searchMovies` se traga el `ErrorResponse` y devuelve lista vacía | Medio — la UI no distingue "sin resultados" de "fallo de red" |
-| 5 | Deep links `mymovies://`, RAG con Vertex AI Search y App Check sin implementar | — pendientes de `REQUIREMENTS.md` |
+| 5 | Deep links `mymovies://` y RAG con Vertex AI Search sin implementar | — pendientes de `REQUIREMENTS.md` |

@@ -156,6 +156,28 @@ interface ChatAssistant {
 Los prompts viven en `ChatPrompts` (mismo paquete), **no** inline en el ViewModel.
 Reglas completas en [60-ai-guidelines.md](60-ai-guidelines.md).
 
+### App Check (obligatorio)
+
+Firebase AI Logic **sólo responde con App Check exigido**: si se desactiva el
+enforcement en la consola, Google desactiva la API entera y el SDK devuelve
+`ServerException: Firebase AI Logic has been deactivated in this project`.
+
+```kotlin
+// app/src/{debug,release}/java/com/juanpineda/mymovies/appCheck.kt
+fun Application.initAppCheck()   // la llama MoviesApp.onCreate() antes de initDI()
+```
+
+Hay una versión por variante, para que el proveedor de depuración no viaje en release:
+
+| Variante | Proveedor | Dependencia |
+|---|---|---|
+| `debug` | `DebugAppCheckProviderFactory` | `debugImplementation firebase-appcheck-debug` |
+| `release` | `PlayIntegrityAppCheckProviderFactory` | `implementation firebase-appcheck-playintegrity` |
+
+El token de depuración lo imprime el SDK en Logcat en el primer arranque y hay que
+registrarlo en Firebase Console → App Check → app Android → *Gestionar tokens de
+depuración*. **Cambia en cada reinstalación.** No se commitea.
+
 ### Intenciones del chat
 
 `ChatIntentParser.parse(text): ChatIntent` — clasificador **determinista**

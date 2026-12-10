@@ -76,7 +76,7 @@ JUnit 4 + Mockito (inline 5.2.0) + MockWebServer + Espresso ·
 Firebase BoM 34.8.0 + `firebase-ai` (Gemini `gemini-2.5-flash-lite`)
 
 Objetivo aún no implementado (`STACK.md`, `REQUIREMENTS.md`): RAG con Vertex AI Search,
-deep links `mymovies://`, Firebase App Check, function calling hacia TMDB.
+deep links `mymovies://`, function calling hacia TMDB.
 
 ## Requisitos funcionales
 
@@ -88,4 +88,4 @@ Los escenarios Gherkin están en [REQUIREMENTS.md](REQUIREMENTS.md). Estado:
 | 2 | Chat con catálogo real de TMDB | implementado |
 | 3 | Navegación asistida por deep link | parcial — navega con `Intent`, sin `mymovies://` |
 | 4 | Acciones dentro de la app (`ADD_FAVORITE`) | implementado |
-| 5 | Firebase App Check | pendiente |
+| 5 | Firebase App Check | implementado |
